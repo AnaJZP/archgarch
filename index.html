@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Familia ARCH-GARCH — Visualizador Interactivo</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.11.1/math.js"></script>
+<style>
+  :root {
+    --arch: #E74C3C; --garch: #3498DB; --egarch: #F39C12;
+    --tgarch: #9B59B6; --gjr: #27AE60;
+    --bg: #0F0F1A; --card: #1A1A2E; --card2: #16213E;
+    --text: #E8E8F0; --muted: #8888AA; --accent: #6C63FF;
+    --border: #2A2A4A;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  /* ─── Header ─────────────────────────────────── */
+  header {
+    background: linear-gradient(135deg, #0F0F1A 0%, #1a1040 50%, #0F0F1A 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 2rem 2rem 1.5rem;
+    text-align: center;
+  }
+  header h1 { font-size: 2rem; font-weight: 800; background: linear-gradient(90deg, #6C63FF, #EC407A); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  header p { color: var(--muted); margin-top: .4rem; font-size: .95rem; }
+
+  /* ─── Nav tabs ────────────────────────────────── */
+  .tabs { display: flex; gap: .5rem; padding: 1rem 2rem; overflow-x: auto; border-bottom: 1px solid var(--border); background: var(--card); }
+  .tab { padding: .5rem 1.2rem; border-radius: 999px; border: 1px solid var(--border); cursor: pointer; font-size: .85rem; font-weight: 600; transition: all .2s; white-space: nowrap; }
+  .tab:hover { border-color: var(--accent); color: var(--accent); }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: white; }
+
+  /* ─── Main layout ─────────────────────────────── */
+  main { max-width: 1200px; margin: 0 auto; padding: 1.5rem 2rem 4rem; }
+  .section { display: none; }
+  .section.active { display: block; animation: fadeIn .3s; }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+
+  /* ─── Cards ───────────────────────────────────── */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .grid3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 1rem; }
+  .grid5 { display: grid; grid-template-columns: repeat(5,1fr); gap: .75rem; }
+  @media(max-width:800px) { .grid2,.grid3,.grid5 { grid-template-columns:1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; }
+  .card h3 { font-size: 1rem; margin-bottom: .7rem; }
+  .card p  { font-size: .85rem; color: var(--muted); line-height: 1.6; }
+
+  /* ─── Model cards ─────────────────────────────── */
+  .model-card { border-radius: 14px; padding: 1.4rem; cursor: pointer; transition: transform .2s, box-shadow .2s; border: 2px solid transparent; }
+  .model-card:hover { transform: translateY(-3px); box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  .model-card.selected { border-color: var(--accent); }
+  .model-card h3 { font-size: 1rem; font-weight: 700; margin-bottom: .4rem; }
+  .model-card .badge { display: inline-block; font-size: .7rem; padding: .15rem .5rem; border-radius: 999px; margin-bottom: .6rem; font-weight: 600; }
+  .model-card p { font-size: .82rem; line-height: 1.55; }
+  .m-arch   { background: linear-gradient(135deg,#E74C3C22,#E74C3C11); }
+  .m-garch  { background: linear-gradient(135deg,#3498DB22,#3498DB11); }
+  .m-egarch { background: linear-gradient(135deg,#F39C1222,#F39C1211); }
+  .m-tgarch { background: linear-gradient(135deg,#9B59B622,#9B59B611); }
+  .m-gjr    { background: linear-gradient(135deg,#27AE6022,#27AE6011); }
+
+  /* ─── Formula box ─────────────────────────────── */
+  .formula { background: #0a0a16; border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.2rem; margin: .8rem 0; font-family: 'Courier New', monospace; font-size: .82rem; color: #A8D8EA; line-height: 1.9; }
+  .param-row { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; }
+  .param-pill { background: #1e1e36; border: 1px solid var(--border); border-radius: 6px; padding: .2rem .6rem; font-size: .75rem; color: var(--muted); }
+
+  /* ─── Controls ────────────────────────────────── */
+  .controls { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; margin-bottom: 1.2rem; }
+  .ctrl { display: flex; flex-direction: column; gap: .3rem; }
+  .ctrl label { font-size: .75rem; color: var(--muted); font-weight: 600; }
+  .ctrl input[type=range] { width: 160px; accent-color: var(--accent); }
+  .ctrl select { background: var(--card2); border: 1px solid var(--border); color: var(--text); padding: .3rem .6rem; border-radius: 6px; font-size: .85rem; }
+  .val-badge { text-align: center; font-size: .8rem; font-weight: 700; color: var(--accent); }
+
+  /* ─── Chart containers ─────────────────────────── */
+  .chart-box { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.2rem; }
+  .chart-box canvas { max-height: 300px; }
+
+  /* ─── Table ───────────────────────────────────── */
+  table { width: 100%; border-collapse: collapse; font-size: .83rem; }
+  th { background: var(--card2); padding: .6rem .8rem; text-align: left; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--border); }
+  td { padding: .55rem .8rem; border-bottom: 1px solid var(--border)30; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #ffffff06; }
+
+  /* ─── Section titles ──────────────────────────── */
+  .section-title { font-size: 1.35rem; font-weight: 700; margin-bottom: 1.2rem; display: flex; align-items: center; gap: .6rem; }
+  .section-title::before { content: ''; display: inline-block; width: 4px; height: 1.3em; background: var(--accent); border-radius: 2px; }
+  .sub-title { font-size: 1rem; font-weight: 600; margin: 1.2rem 0 .6rem; color: #AAA; }
+
+  /* ─── Info callout ────────────────────────────── */
+  .callout { background: #6C63FF14; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; padding: .8rem 1rem; font-size: .84rem; color: #CCC; line-height: 1.6; margin: .8rem 0; }
+
+  /* ─── NIC canvas ──────────────────────────────── */
+  #nicCanvas { background: var(--card); border-radius: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📊 Familia ARCH–GARCH</h1>
+  <p>Visualizador interactivo de modelos de volatilidad condicional · Econometría Financiera</p>
+</header>
+
+<div class="tabs">
+  <button class="tab active" onclick="showTab('overview')">🏠 Visión General</button>
+  <button class="tab" onclick="showTab('models')">🧮 Modelos</button>
+  <button class="tab" onclick="showTab('distributions')">📈 Distribuciones</button>
+  <button class="tab" onclick="showTab('nic')">⚡ News Impact Curve</button>
+  <button class="tab" onclick="showTab('simulator')">🔬 Simulador</button>
+  <button class="tab" onclick="showTab('metrics')">📏 Métricas</button>
+</div>
+
+<main>
+
+<!-- ═══════════ OVERVIEW ═══════════ -->
+<section id="overview" class="section active">
+  <div class="section-title">Visión General</div>
+  <div class="callout">
+    Los modelos de la familia GARCH modelan la <strong>varianza condicional</strong> de los rendimientos financieros,
+    capturando fenómenos como <em>volatility clustering</em>, colas pesadas y el <em>efecto leverage</em>.
+  </div>
+
+  <div class="grid5" style="margin-top:1rem">
+    <div class="model-card m-arch">
+      <div class="badge" style="background:#E74C3C22;color:#E74C3C">ARCH · 1982</div>
+      <h3>ARCH(p)</h3>
+      <p>Volatilidad depende solo de choques pasados. Baseline simple, memoria corta.</p>
+    </div>
+    <div class="model-card m-garch">
+      <div class="badge" style="background:#3498DB22;color:#3498DB">GARCH · 1986</div>
+      <h3>GARCH(p,q)</h3>
+      <p>Agrega la varianza condicional rezagada. Alta persistencia, estándar en la industria.</p>
+    </div>
+    <div class="model-card m-egarch">
+      <div class="badge" style="background:#F39C1222;color:#F39C12">EGARCH · 1991</div>
+      <h3>EGARCH(p,o,q)</h3>
+      <p>Log-varianza, asimetría continua. No requiere restricciones de positividad.</p>
+    </div>
+    <div class="model-card m-tgarch">
+      <div class="badge" style="background:#9B59B622;color:#9B59B6">TGARCH · 1994</div>
+      <h3>TGARCH(p,o,q)</h3>
+      <p>Modela σ_t en niveles. Más sensible a choques pequeños.</p>
+    </div>
+    <div class="model-card m-gjr">
+      <div class="badge" style="background:#27AE6022;color:#27AE60">GJR · 1993</div>
+      <h3>GJR-GARCH(p,o,q)</h3>
+      <p>Indicadora binaria para choques negativos. Más intuitivo y directo.</p>
+    </div>
+  </div>
+
+  <div class="sub-title">Tabla comparativa rápida</div>
+  <div class="card">
+    <table>
+      <tr><th>Modelo</th><th>Variable</th><th>Asimetría</th><th>Restricción σ²>0</th><th>Parámetros clave</th></tr>
+      <tr><td><span style="color:var(--arch)">■</span> ARCH(p)</td><td>σ²_t</td><td>✗</td><td>α≥0</td><td>ω, α₁…αₚ</td></tr>
+      <tr><td><span style="color:var(--garch)">■</span> GARCH(p,q)</td><td>σ²_t</td><td>✗</td><td>α,β≥0, α+β&lt;1</td><td>ω, α, β</td></tr>
+      <tr><td><span style="color:var(--egarch)">■</span> EGARCH(p,o,q)</td><td>ln σ²_t</td><td>✓ γ continua</td><td>Automática (log)</td><td>ω, α, γ, β</td></tr>
+      <tr><td><span style="color:var(--tgarch)">■</span> TGARCH(p,o,q)</td><td>σ_t</td><td>✓ γ umbral</td><td>ω,α,γ,β≥0</td><td>ω, α, γ, β</td></tr>
+      <tr><td><span style="color:var(--gjr)">■</span> GJR-GARCH(p,o,q)</td><td>σ²_t</td><td>✓ γ indicadora</td><td>α,γ,β≥0</td><td>ω, α, γ, β</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- ═══════════ MODELS ═══════════ -->
+<section id="models" class="section">
+  <div class="section-title">Ecuaciones y Parámetros</div>
+  <div class="grid2">
+
+    <div class="card">
+      <div style="color:var(--arch);font-weight:700;margin-bottom:.4rem">ARCH(p) — Engle (1982)</div>
+      <div class="formula">
+        σ²_t = ω + α₁ε²_{t-1} + α₂ε²_{t-2} + ... + αₚε²_{t-p}
+      </div>
+      <div class="param-row">
+        <span class="param-pill">ω &gt; 0 → nivel base</span>
+        <span class="param-pill">αᵢ ≥ 0 → efecto choque</span>
+        <span class="param-pill">Σαᵢ &lt; 1 → estacionariedad</span>
+      </div>
+      <p style="margin-top:.7rem">Solo memoria de choques recientes. Requiere órdenes altos de p para series con larga dependencia.</p>
+    </div>
+
+    <div class="card">
+      <div style="color:var(--garch);font-weight:700;margin-bottom:.4rem">GARCH(p,q) — Bollerslev (1986)</div>
+      <div class="formula">
+        σ²_t = ω + Σαᵢε²_{t-i} + Σβⱼσ²_{t-j}<br>
+        σ̄² = ω / (1 - Σαᵢ - Σβⱼ)
+      </div>
+      <div class="param-row">
+        <span class="param-pill">β → persistencia (memoria)</span>
+        <span class="param-pill">α+β ≈ 1 → alta persistencia</span>
+        <span class="param-pill">α+β &lt; 1 → σ̄² finita</span>
+      </div>
+      <p style="margin-top:.7rem">El estándar de la industria. Captura <em>volatility clustering</em> con pocos parámetros.</p>
+    </div>
+
+    <div class="card">
+      <div style="color:var(--egarch);font-weight:700;margin-bottom:.4rem">EGARCH(p,o,q) — Nelson (1991)</div>
+      <div class="formula">
+        ln σ²_t = ω + Σβᵢ ln σ²_{t-i}<br>
+               + Σαⱼ(|z_{t-j}| − E|z|)<br>
+               + Σγₖ z_{t-k}
+      </div>
+      <div class="param-row">
+        <span class="param-pill">γ &lt; 0 → leverage effect</span>
+        <span class="param-pill">sin restricción de signo</span>
+        <span class="param-pill">z = ε/σ estandarizado</span>
+      </div>
+      <p style="margin-top:.7rem">γ negativo significa que malas noticias elevan más la volatilidad. Formulación logarítmica asegura σ²>0.</p>
+    </div>
+
+    <div class="card">
+      <div style="color:var(--tgarch);font-weight:700;margin-bottom:.4rem">TGARCH(p,o,q) — Zakoian (1994)</div>
+      <div class="formula">
+        σ_t = ω + Σαᵢ|ε_{t-i}|<br>
+            + ΣγₖI_{t-k}|ε_{t-k}|<br>
+            + Σβⱼσ_{t-j}
+      </div>
+      <div class="param-row">
+        <span class="param-pill">modela σ (no σ²)</span>
+        <span class="param-pill">I=1 si ε&lt;0</span>
+        <span class="param-pill">power=1.0 en arch lib</span>
+      </div>
+      <p style="margin-top:.7rem">Más sensible a choques pequeños que GJR-GARCH. Compite en ajuste; elegir por AIC/BIC.</p>
+    </div>
+
+    <div class="card" style="grid-column:span 2">
+      <div style="color:var(--gjr);font-weight:700;margin-bottom:.4rem">GJR-GARCH(p,o,q) — Glosten, Jagannathan & Runkle (1993)</div>
+      <div class="formula">
+        σ²_t = ω + Σαᵢε²_{t-i} + ΣγₖI_{t-k}ε²_{t-k} + Σβⱼσ²_{t-j}<br><br>
+        donde: I_{t-k} = 1 si ε_{t-k} &lt; 0,  0 en otro caso
+      </div>
+      <div class="param-row">
+        <span class="param-pill">γ &gt; 0 → leverage effect</span>
+        <span class="param-pill">binario: solo activo en caídas</span>
+        <span class="param-pill">impacto negativo = α+γ</span>
+        <span class="param-pill">impacto positivo = α</span>
+      </div>
+      <p style="margin-top:.7rem">El modelo asimétrico más intuitivo. Muy popular para índices bursátiles donde el "miedo" genera más volatilidad que la euforia.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ DISTRIBUTIONS ═══════════ -->
+<section id="distributions" class="section">
+  <div class="section-title">Distribuciones para z_t</div>
+  <div class="callout">
+    La distribución elegida para z_t afecta la <strong>función de verosimilitud</strong> y por tanto AIC/BIC.
+    Usar Normal cuando no hay colas pesadas; t-Student para crisis frecuentes; Skew-t cuando hay asimetría evidente.
+  </div>
+
+  <div class="controls">
+    <div class="ctrl">
+      <label>Grados de libertad (ν)</label>
+      <input type="range" id="dfSlider" min="3" max="30" value="5" oninput="updateDists()">
+      <div class="val-badge" id="dfVal">ν = 5</div>
+    </div>
+    <div class="ctrl">
+      <label>Asimetría (λ)</label>
+      <input type="range" id="skewSlider" min="-8" max="0" value="-3" step="0.5" oninput="updateDists()">
+      <div class="val-badge" id="skewVal">λ = -3</div>
+    </div>
+  </div>
+
+  <div class="chart-box">
+    <canvas id="distChart"></canvas>
+  </div>
+
+  <div class="grid3" style="margin-top:1rem">
+    <div class="card">
+      <h3>🔵 Normal(0,1)</h3>
+      <p>Simétrica, colas delgadas. Subestima la probabilidad de eventos extremos en mercados financieros. Útil como referencia.</p>
+      <div class="formula">f(z) = exp(-z²/2) / √(2π)</div>
+    </div>
+    <div class="card">
+      <h3>🔴 t-Student(ν)</h3>
+      <p>Colas pesadas simétricas. Menor ν = colas más pesadas. Con ν>30 ≈ Normal. Recomendada cuando hay <em>kurtosis excedente</em>.</p>
+      <div class="formula">f(z) ∝ (1 + z²/ν)^{-(ν+1)/2}</div>
+    </div>
+    <div class="card">
+      <h3>🟣 Skew-t(ν,λ)</h3>
+      <p>Colas pesadas + asimetría. Parámetro λ controla el sesgo. Captura que las caídas son más probables y extremas que las subidas.</p>
+      <div class="formula">Combina t(ν) con sesgo λ</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ NIC ═══════════ -->
+<section id="nic" class="section">
+  <div class="section-title">News Impact Curve (NIC)</div>
+  <div class="callout">
+    La NIC muestra cómo reacciona σ²_{t+1} ante distintos tamaños del choque ε_t, <strong>manteniendo fija</strong> la volatilidad pasada σ_{t-1}.
+    Los modelos asimétricos producen una curva inclinada — las malas noticias (ε&lt;0) elevan más la volatilidad.
+  </div>
+
+  <div class="controls">
+    <div class="ctrl">
+      <label>σ_{t-1} constante (%)</label>
+      <input type="range" id="sigPrevSlider" min="0.5" max="3.0" value="1.0" step="0.1" oninput="updateNIC()">
+      <div class="val-badge" id="sigPrevVal">1.0%</div>
+    </div>
+    <div class="ctrl">
+      <label>α (choque simétrico)</label>
+      <input type="range" id="alphaSlider" min="0.01" max="0.30" value="0.10" step="0.01" oninput="updateNIC()">
+      <div class="val-badge" id="alphaVal">0.10</div>
+    </div>
+    <div class="ctrl">
+      <label>γ (efecto leverage)</label>
+      <input type="range" id="gammaSlider" min="0" max="0.20" value="0.08" step="0.01" oninput="updateNIC()">
+      <div class="val-badge" id="gammaVal">0.08</div>
+    </div>
+    <div class="ctrl">
+      <label>β (persistencia)</label>
+      <input type="range" id="betaSlider" min="0.50" max="0.98" value="0.85" step="0.01" oninput="updateNIC()">
+      <div class="val-badge" id="betaVal">0.85</div>
+    </div>
+    <div class="ctrl">
+      <label>ω × 10⁴</label>
+      <input type="range" id="omegaSlider" min="1" max="20" value="5" step="1" oninput="updateNIC()">
+      <div class="val-badge" id="omegaVal">5</div>
+    </div>
+  </div>
+
+  <div class="chart-box">
+    <canvas id="nicChart"></canvas>
+  </div>
+
+  <div class="callout" style="margin-top:1rem">
+    💡 <strong>Efecto leverage:</strong> cuando γ &gt; 0, la curva GJR-GARCH y TGARCH se eleva más para ε&lt;0 (lado izquierdo).
+    Esto refleja que las malas noticias generan <em>fear premium</em> y más incertidumbre que las buenas noticias del mismo tamaño.
+  </div>
+</section>
+
+<!-- ═══════════ SIMULATOR ═══════════ -->
+<section id="simulator" class="section">
+  <div class="section-title">Simulador de Volatilidad</div>
+  <div class="callout">
+    Simula una serie de rendimientos con un modelo GARCH(1,1) y parámetros ajustables.
+    Observa cómo el <em>volatility clustering</em> emerge naturalmente del proceso.
+  </div>
+
+  <div class="controls">
+    <div class="ctrl">
+      <label>Modelo</label>
+      <select id="simModel" onchange="runSim()">
+        <option>ARCH(2)</option>
+        <option selected>GARCH(1,1)</option>
+        <option>EGARCH(1,1)</option>
+        <option>GJR-GARCH(1,1)</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label>α</label>
+      <input type="range" id="simAlpha" min="0.01" max="0.30" value="0.08" step="0.01" oninput="runSim()">
+      <div class="val-badge" id="simAlphaVal">0.08</div>
+    </div>
+    <div class="ctrl">
+      <label>β</label>
+      <input type="range" id="simBeta" min="0.50" max="0.95" value="0.88" step="0.01" oninput="runSim()">
+      <div class="val-badge" id="simBetaVal">0.88</div>
+    </div>
+    <div class="ctrl">
+      <label>γ (leverage)</label>
+      <input type="range" id="simGamma" min="0" max="0.15" value="0.05" step="0.01" oninput="runSim()">
+      <div class="val-badge" id="simGammaVal">0.05</div>
+    </div>
+    <div class="ctrl">
+      <label>N obs.</label>
+      <select id="simN" onchange="runSim()">
+        <option>250</option><option selected>500</option><option>1000</option>
+      </select>
+    </div>
+    <button onclick="runSim()" style="background:var(--accent);border:none;color:white;padding:.5rem 1.2rem;border-radius:8px;cursor:pointer;font-weight:600">
+      🔄 Resimular
+    </button>
+  </div>
+
+  <div class="grid2">
+    <div class="chart-box"><canvas id="simRetChart"></canvas></div>
+    <div class="chart-box"><canvas id="simVolChart"></canvas></div>
+  </div>
+
+  <div id="simStats" class="card" style="margin-top:1rem"></div>
+</section>
+
+<!-- ═══════════ METRICS ═══════════ -->
+<section id="metrics" class="section">
+  <div class="section-title">Métricas de Evaluación</div>
+
+  <div class="grid3">
+    <div class="card">
+      <h3>📐 AIC / BIC</h3>
+      <div class="formula">AIC = -2ℓ + 2k<br>BIC = -2ℓ + k·ln(T)</div>
+      <p style="margin-top:.6rem">Criterios de información. BIC penaliza más la complejidad. <strong>Menor = mejor ajuste.</strong></p>
+    </div>
+    <div class="card">
+      <h3>📏 RMSE</h3>
+      <div class="formula">RMSE = √(1/T Σ(σ_t − σ̂_t)²)</div>
+      <p style="margin-top:.6rem">Error cuadrático medio contra volatilidad realizada. Penaliza errores grandes.</p>
+    </div>
+    <div class="card">
+      <h3>📏 MAE</h3>
+      <div class="formula">MAE = (1/T) Σ|σ_t − σ̂_t|</div>
+      <p style="margin-top:.6rem">Error absoluto medio. Más robusto a outliers que RMSE.</p>
+    </div>
+    <div class="card">
+      <h3>⚡ QLIKE</h3>
+      <div class="formula">QLIKE = (1/T) Σ[ln σ̂²_t + σ²_t/σ̂²_t]</div>
+      <p style="margin-top:.6rem">Pérdida cuasi-likelihood (Patton 2011). Robusta a proxies ruidosas de volatilidad realizada.</p>
+    </div>
+    <div class="card">
+      <h3>🧪 Ljung-Box</h3>
+      <div class="formula">H₀: no autocorrelación<br>en z_t o z²_t</div>
+      <p style="margin-top:.6rem">Valida que el modelo capturó toda la dependencia temporal. p &gt; 0.05 indica buen ajuste.</p>
+    </div>
+    <div class="card">
+      <h3>🧪 ARCH-LM</h3>
+      <div class="formula">H₀: no efectos ARCH<br>residuales en z_t</div>
+      <p style="margin-top:.6rem">Confirma que la heterocedasticidad fue correctamente modelada. p &gt; 0.05 indica que no quedan efectos ARCH.</p>
+    </div>
+  </div>
+
+  <div class="sub-title">Guía de selección de modelo</div>
+  <div class="card">
+    <table>
+      <tr><th>Evidencia</th><th>Modelo recomendado</th></tr>
+      <tr><td>Sin asimetría, baja persistencia</td><td>ARCH(p)</td></tr>
+      <tr><td>Alta persistencia, sin asimetría</td><td>GARCH(1,1)</td></tr>
+      <tr><td>γ negativo significativo, log-varianza</td><td>EGARCH</td></tr>
+      <tr><td>Asimetría suave, sensibilidad a choques pequeños</td><td>TGARCH</td></tr>
+      <tr><td>Leverage claro, indicadora binaria preferida</td><td>GJR-GARCH</td></tr>
+      <tr><td>Curtosis excedente &gt; 3</td><td>Distribución t-Student</td></tr>
+      <tr><td>Curtosis excedente + sesgo negativo</td><td>Distribución Skew-t</td></tr>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<script>
+// ─── TABS ─────────────────────────────────────────────────────────────────────
+function showTab(id) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  event.target.classList.add('active');
+  if (id === 'nic') updateNIC();
+  if (id === 'distributions') updateDists();
+  if (id === 'simulator') runSim();
+}
+
+// ─── DISTRIBUTIONS ────────────────────────────────────────────────────────────
+let distChart;
+function normalPDF(x) { return Math.exp(-x*x/2) / Math.sqrt(2*Math.PI); }
+function tStudentPDF(x, df) {
+  const B = (a,b) => { /* Gamma ratio approximation */
+    return Math.exp(lgamma((a+b)/2) - lgamma(a/2) - lgamma(b/2));
+  };
+  return B(df, 1) * Math.pow(1 + x*x/df, -(df+1)/2) / Math.sqrt(df);
+}
+function lgamma(z) {
+  const g = 7;
+  const c = [0.99999999999980993,676.5203681218851,-1259.1392167224028,
+             771.32342877765313,-176.61502916214059,12.507343278686905,
+             -0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
+  let x = z;
+  if (x < 0.5) return Math.log(Math.PI/Math.sin(Math.PI*x)) - lgamma(1-x);
+  x -= 1;
+  let t = x + g + 0.5;
+  let ser = c[0];
+  for (let i=1;i<9;i++) ser += c[i]/(x+i);
+  return 0.5*Math.log(2*Math.PI) + (x+0.5)*Math.log(t) - t + Math.log(ser);
+}
+function skewNormPDF(x, a) {
+  return 2 * normalPDF(x) * 0.5*(1 + erf(a*x/Math.sqrt(2)));
+}
+function erf(x) {
+  const t = 1/(1+0.3275911*Math.abs(x));
+  const poly = t*(0.254829592+t*(-0.284496736+t*(1.421413741+t*(-1.453152027+t*1.061405429))));
+  const r = 1 - poly*Math.exp(-x*x);
+  return x >= 0 ? r : -r;
+}
+
+function updateDists() {
+  const df = +document.getElementById('dfSlider').value;
+  const sk = +document.getElementById('skewSlider').value;
+  document.getElementById('dfVal').textContent = `ν = ${df}`;
+  document.getElementById('skewVal').textContent = `λ = ${sk}`;
+
+  const xs = []; for (let x=-5;x<=5;x+=0.05) xs.push(x);
+  const normY  = xs.map(x => normalPDF(x));
+  const tY     = xs.map(x => tStudentPDF(x, df));
+  const skewY  = xs.map(x => skewNormPDF(x, sk));
+
+  if (distChart) distChart.destroy();
+  const ctx = document.getElementById('distChart').getContext('2d');
+  distChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: xs.map(x => x.toFixed(2)),
+      datasets: [
+        { label: 'Normal(0,1)', data: normY, borderColor: '#3498DB', borderWidth:2, pointRadius:0, tension:0.4 },
+        { label: `t-Student(ν=${df})`, data: tY, borderColor: '#E74C3C', borderWidth:2, pointRadius:0, tension:0.4 },
+        { label: `Skew-normal(λ=${sk})`, data: skewY, borderColor: '#9B59B6', borderWidth:2, pointRadius:0, tension:0.4, borderDash:[5,3] },
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { labels: { color:'#CCC', font:{size:12} } } },
+      scales: {
+        x: { grid:{color:'#2A2A4A'}, ticks:{color:'#888',maxTicksLimit:11} },
+        y: { grid:{color:'#2A2A4A'}, ticks:{color:'#888'}, title:{display:true,text:'f(z)',color:'#AAA'} }
+      }
+    }
+  });
+}
+
+// ─── NIC ──────────────────────────────────────────────────────────────────────
+let nicChart;
+function updateNIC() {
+  const sig = +document.getElementById('sigPrevSlider').value / 100;
+  const alpha= +document.getElementById('alphaSlider').value;
+  const gamma= +document.getElementById('gammaSlider').value;
+  const beta = +document.getElementById('betaSlider').value;
+  const omega= +document.getElementById('omegaSlider').value * 1e-4;
+
+  document.getElementById('sigPrevVal').textContent  = `${(sig*100).toFixed(1)}%`;
+  document.getElementById('alphaVal').textContent    = alpha.toFixed(2);
+  document.getElementById('gammaVal').textContent    = gamma.toFixed(2);
+  document.getElementById('betaVal').textContent     = beta.toFixed(2);
+  document.getElementById('omegaVal').textContent    = +document.getElementById('omegaSlider').value;
+
+  const eps = []; for (let e=-5;e<=5;e+=0.05) eps.push(e/100); // fracción
+
+  const E_absz = Math.sqrt(2/Math.PI);
+  const sig2 = sig*sig;
+
+  function archNIC(e) { return omega + alpha*e*e; }
+  function garchNIC(e){ return omega + alpha*e*e + beta*sig2; }
+  function egarchNIC(e){
+    const z = e/sig;
+    const lnv = Math.log(omega) + beta*Math.log(sig2) + alpha*(Math.abs(z)-E_absz) + (-gamma)*z;
+    return Math.exp(lnv);
+  }
+  function tgarchNIC(e){
+    const I = e < 0 ? 1 : 0;
+    const s = omega + alpha*Math.abs(e) + gamma*I*Math.abs(e) + beta*sig;
+    return s*s;
+  }
+  function gjrNIC(e){ const I = e<0?1:0; return omega + alpha*e*e + gamma*I*e*e + beta*sig2; }
+
+  const nicData = {
+    ARCH:    eps.map(e => archNIC(e)*10000),
+    GARCH:   eps.map(e => garchNIC(e)*10000),
+    EGARCH:  eps.map(e => egarchNIC(e)*10000),
+    TGARCH:  eps.map(e => tgarchNIC(e)*10000),
+    GJRGARCH:eps.map(e => gjrNIC(e)*10000),
+  };
+
+  if (nicChart) nicChart.destroy();
+  const ctx = document.getElementById('nicChart').getContext('2d');
+  nicChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: eps.map(e => (e*100).toFixed(2)),
+      datasets: [
+        { label:'ARCH(p)',      data: nicData.ARCH,     borderColor:'#E74C3C', borderWidth:2, pointRadius:0, tension:0.4 },
+        { label:'GARCH(1,1)',   data: nicData.GARCH,    borderColor:'#3498DB', borderWidth:2, pointRadius:0, tension:0.4 },
+        { label:'EGARCH(1,1)',  data: nicData.EGARCH,   borderColor:'#F39C12', borderWidth:2, pointRadius:0, tension:0.4, borderDash:[6,3] },
+        { label:'TGARCH(1,1)',  data: nicData.TGARCH,   borderColor:'#9B59B6', borderWidth:2, pointRadius:0, tension:0.4 },
+        { label:'GJR-GARCH(1,1)',data:nicData.GJRGARCH, borderColor:'#27AE60', borderWidth:2, pointRadius:0, tension:0.4 },
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { labels:{color:'#CCC',font:{size:11}} },
+        title:{display:true, text:'σ²_{t+1} × 10⁴ vs choque ε_t (%)', color:'#AAA'} },
+      scales: {
+        x: { grid:{color:'#2A2A4A'}, ticks:{color:'#888',maxTicksLimit:11},
+             title:{display:true,text:'Choque ε_t (%)',color:'#AAA'} },
+        y: { grid:{color:'#2A2A4A'}, ticks:{color:'#888'},
+             title:{display:true,text:'σ²_{t+1} × 10⁴',color:'#AAA'} }
+      }
+    }
+  });
+}
+
+// ─── SIMULATOR ────────────────────────────────────────────────────────────────
+let simRetChart, simVolChart;
+function randn() {
+  let u=0,v=0;
+  while(u===0) u=Math.random(); while(v===0) v=Math.random();
+  return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+}
+
+function runSim() {
+  const model = document.getElementById('simModel').value;
+  const alpha = +document.getElementById('simAlpha').value;
+  const beta  = +document.getElementById('simBeta').value;
+  const gamma = +document.getElementById('simGamma').value;
+  const N     = +document.getElementById('simN').value;
+  const omega = 1e-6;
+  const E_absz = Math.sqrt(2/Math.PI);
+
+  document.getElementById('simAlphaVal').textContent = alpha.toFixed(2);
+  document.getElementById('simBetaVal').textContent  = beta.toFixed(2);
+  document.getElementById('simGammaVal').textContent = gamma.toFixed(2);
+
+  const ret = [], sig2 = [], sig_arr = [];
+  let s2 = omega/(1-alpha-beta+1e-9);
+  let s1_prev = Math.sqrt(s2);
+  let eps_prev = 0, eps_prev2 = 0;
+
+  for(let t=0;t<N;t++){
+    let s2t;
+    if (model === 'ARCH(2)') {
+      s2t = omega + alpha*eps_prev*eps_prev + 0.04*eps_prev2*eps_prev2;
+    } else if (model === 'GARCH(1,1)') {
+      s2t = omega + alpha*eps_prev*eps_prev + beta*s2;
+    } else if (model === 'EGARCH(1,1)') {
+      const z = s2 > 0 ? eps_prev/Math.sqrt(s2) : 0;
+      const lnv = -0.1 + beta*Math.log(s2+1e-12) + alpha*(Math.abs(z)-E_absz) + (-gamma)*z;
+      s2t = Math.exp(lnv);
+    } else { // GJR
+      const I = eps_prev < 0 ? 1 : 0;
+      s2t = omega + alpha*eps_prev*eps_prev + gamma*I*eps_prev*eps_prev + beta*s2;
+    }
+    s2t = Math.max(s2t, 1e-10);
+    const st = Math.sqrt(s2t);
+    const z  = randn();
+    const e  = st * z;
+    ret.push(e * 100);
+    sig_arr.push(st * 100);
+    eps_prev2 = eps_prev; eps_prev = e; s2 = s2t; s1_prev = st;
+  }
+
+  const labels = Array.from({length:N},(_,i)=>i);
+  const chartOpts = (title, yLabel) => ({
+    responsive:true,
+    animation:{duration:400},
+    plugins:{legend:{display:false},title:{display:true,text:title,color:'#CCC'}},
+    scales:{
+      x:{grid:{color:'#2A2A4A'},ticks:{color:'#666',maxTicksLimit:8}},
+      y:{grid:{color:'#2A2A4A'},ticks:{color:'#888'},title:{display:true,text:yLabel,color:'#AAA'}}
+    }
+  });
+
+  if(simRetChart) simRetChart.destroy();
+  if(simVolChart) simVolChart.destroy();
+  simRetChart = new Chart(document.getElementById('simRetChart').getContext('2d'),{
+    type:'bar',data:{labels,datasets:[{
+      label:'Rendimiento (%)',data:ret,
+      backgroundColor:ret.map(v=>v<0?'#E74C3C66':'#27AE6066'),
+      borderWidth:0
+    }]},options:chartOpts(`Rendimientos simulados — ${model}`,'r_t (%)')
+  });
+  simVolChart = new Chart(document.getElementById('simVolChart').getContext('2d'),{
+    type:'line',data:{labels,datasets:[{
+      label:'σ_t (%)',data:sig_arr,borderColor:'#9B59B6',borderWidth:1.5,pointRadius:0,fill:true,
+      backgroundColor:'#9B59B620'
+    }]},options:chartOpts('Volatilidad condicional estimada','σ_t (%)')
+  });
+
+  // Stats
+  const mean_r = ret.reduce((a,b)=>a+b,0)/N;
+  const std_r  = Math.sqrt(ret.reduce((a,b)=>a+(b-mean_r)**2,0)/N);
+  const mean_s = sig_arr.reduce((a,b)=>a+b,0)/N;
+  const kurt   = ret.reduce((a,b)=>a+((b-mean_r)/std_r)**4,0)/N - 3;
+  document.getElementById('simStats').innerHTML = `
+    <div style="display:flex;gap:2rem;flex-wrap:wrap">
+      <div><div style="color:var(--muted);font-size:.75rem">Media r_t</div><div style="font-weight:700">${mean_r.toFixed(4)}%</div></div>
+      <div><div style="color:var(--muted);font-size:.75rem">Std r_t</div><div style="font-weight:700">${std_r.toFixed(4)}%</div></div>
+      <div><div style="color:var(--muted);font-size:.75rem">Kurt. excedente</div><div style="font-weight:700">${kurt.toFixed(3)}</div></div>
+      <div><div style="color:var(--muted);font-size:.75rem">σ media</div><div style="font-weight:700">${mean_s.toFixed(4)}%</div></div>
+      <div><div style="color:var(--muted);font-size:.75rem">α+β persistencia</div><div style="font-weight:700">${(alpha+beta).toFixed(3)}</div></div>
+      <div><div style="color:var(--muted);font-size:.75rem">Modelo</div><div style="font-weight:700">${model}</div></div>
+    </div>`;
+}
+
+// Init
+updateDists();
+</script>
+</body>
+</html>
